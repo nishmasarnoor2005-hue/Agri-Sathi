@@ -68,7 +68,7 @@ USER appuser
 # dependencies at runtime, which improves startup time and reliability
 RUN uv run "src/main.py" download-files
 
-# Run the application using UV
-# UV will activate the virtual environment and run the agent.
-# The "start" command tells the worker to connect to LiveKit and begin waiting for jobs.
-CMD ["uv", "run", "src/main.py", "start"]
+EXPOSE 7860
+
+# Run the unified web + telephony + LiveKit worker supervisor server
+CMD [".venv/bin/python", "-u", "src/server.py"]

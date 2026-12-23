@@ -53,7 +53,12 @@ if __name__ == "__main__":
         except KeyboardInterrupt:
             print("🛑 LiveKit worker stopped by user.")
             break
-        except (SystemExit, Exception) as err:
+        except SystemExit as err:
+            if err.code in (0, None):
+                break
+            print(f"⚠️ LiveKit worker exited ({err.code}). Auto-reconnecting in 3 seconds...")
+            time.sleep(3)
+        except Exception as err:
             print(f"⚠️ LiveKit worker disconnected ({err}). Auto-reconnecting in 3 seconds...")
             time.sleep(3)
 
