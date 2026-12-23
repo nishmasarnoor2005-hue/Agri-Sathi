@@ -6,6 +6,7 @@ apply_dns_patch()
 
 from livekit.agents import cli, WorkerOptions
 import logging
+import os
 import sys
 import time
 from src.agent import entrypoint
@@ -44,7 +45,7 @@ if __name__ == "__main__":
                     api_key=Config.LIVEKIT_API_KEY,
                     api_secret=Config.LIVEKIT_API_SECRET,
                     initialize_process_timeout=60.0,
-                    num_idle_processes=1,
+                    num_idle_processes=0 if (os.getenv("LOW_MEMORY_MODE", "").lower() == "true" or os.getenv("RENDER")) else 1,
                     agent_name="agrisathi",
                     max_retry=999999,
                 )

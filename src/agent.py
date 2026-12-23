@@ -7,10 +7,12 @@ Handles LiveKit lifecycle, STT/TTS pipeline, and session coordination.
 from src.utils.dns_patch import apply_dns_patch
 apply_dns_patch()
 
+import os
 import logging
 import asyncio
 import json
 from livekit.agents import Agent, AgentSession, AutoSubscribe, JobContext
+from livekit.agents.types import NOT_GIVEN
 from livekit.plugins import google
 from livekit.plugins import silero
 from livekit.plugins import openai as lk_openai
@@ -89,8 +91,9 @@ async def entrypoint(ctx: JobContext):
     if vad_instance is None:
         vad_instance = silero.VAD.load()
 
-    # Prewarm multilingual turn detector for seamless multi-turn phone conversation
-    turn_detector = MultilingualModel()
+    # Prewarm multilingual turn detector unless running in 512MB low-memory mode (e.g. Render Free)
+    low_mem = os.getenv("LOW_MEMORY_MODE", "").lower() == "true" or bool(os.getenv("RENDER"))
+    turn_detector = NOT_GIVEN if low_mem else MultilingualModel()
 
     # 1. Session Setup with Enhanced Cartesia Sonic TTS, Auto-Switch LLM & Snappy Human-like VAD
     tts_engine = ExpressiveTTS(
