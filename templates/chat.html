@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgriSathi - Your Trusted Farming Companion</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+        .chat-bubble-user {
+            background: linear-gradient(135deg, #059669 0%, #047857 100%);
+            border-bottom-right-radius: 4px;
+        }
+        .chat-bubble-bot {
+            background: #1e293b;
+            border-bottom-left-radius: 4px;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between antialiased">
+
+    <!-- Header -->
+    <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-50 px-4 py-3 shadow-md">
+        <div class="max-w-3xl mx-auto flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-11 h-11 rounded-full bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-2xl">
+                    🌾
+                </div>
+                <div>
+                    <div class="flex items-center space-x-2">
+                        <h1 class="font-bold text-lg text-white">AgriSathi</h1>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                            Trusted Farming Companion
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-400 flex items-center gap-1">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        Online • Farming, Weather, Crop & Mandi Advice
+                    </p>
+                </div>
+            </div>
+            <a href="/" class="text-xs text-slate-400 hover:text-emerald-400 transition flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-800 hover:border-slate-700 bg-slate-900">
+                <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+                Dashboard
+            </a>
+        </div>
+    </header>
+
+    <!-- Chat Messages Container -->
+    <main id="chat-box" class="flex-1 max-w-3xl w-full mx-auto p-4 overflow-y-auto space-y-4">
+        <!-- Initial Welcome Message from AgriSathi -->
+        <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-full bg-emerald-600/30 border border-emerald-500/40 flex items-center justify-center text-lg flex-shrink-0">
+                🌾
+            </div>
+            <div class="chat-bubble-bot p-4 rounded-2xl max-w-[85%] text-slate-100 shadow-md border border-slate-800 text-sm leading-relaxed space-y-2">
+                <p class="font-semibold text-emerald-400">Hello Farmer Friend! Welcome! 🙏</p>
+                <p>I am <strong>AgriSathi</strong>, your dedicated farming companion. How are your crops, fields, and farm doing?</p>
+                <p class="text-slate-300">Feel free to ask anything about wheat, mustard, fertilizers, weather, pest control, or government schemes. How can I help you today?</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- Typing Indicator -->
+    <div id="typing-indicator" class="hidden max-w-3xl w-full mx-auto px-4 pb-2">
+        <div class="flex items-center gap-2 text-xs text-slate-400">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-bounce"></span>
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-bounce [animation-delay:0.2s]"></span>
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-bounce [animation-delay:0.4s]"></span>
+            <span>AgriSathi is typing...</span>
+        </div>
+    </div>
+
+    <!-- Quick Prompt Pills -->
+    <div class="max-w-3xl w-full mx-auto px-4 py-2 flex gap-2 overflow-x-auto text-xs no-scrollbar">
+        <button onclick="sendQuickPrompt('When should I give the first irrigation to wheat?')" class="px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300 hover:border-emerald-500/50 hover:text-emerald-400 transition whitespace-nowrap">
+            🌾 First Irrigation for Wheat
+        </button>
+        <button onclick="sendQuickPrompt('How do I control aphid pests in mustard crops?')" class="px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300 hover:border-emerald-500/50 hover:text-emerald-400 transition whitespace-nowrap">
+            🐛 Mustard Aphid Control
+        </button>
+        <button onclick="sendQuickPrompt('What is today\'s weather and rain forecast?')" class="px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300 hover:border-emerald-500/50 hover:text-emerald-400 transition whitespace-nowrap">
+            🌦️ Weather & Rain Forecast
+        </button>
+        <button onclick="sendQuickPrompt('When will the next PM-KISAN installment arrive?')" class="px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300 hover:border-emerald-500/50 hover:text-emerald-400 transition whitespace-nowrap">
+            📋 PM-KISAN Scheme
+        </button>
+    </div>
+
+    <!-- Input Bar -->
+    <footer class="border-t border-slate-800 bg-slate-900/90 backdrop-blur p-4 sticky bottom-0">
+        <form id="chat-form" onsubmit="handleSend(event)" class="max-w-3xl mx-auto flex items-center gap-2">
+            <input 
+                id="user-input" 
+                type="text" 
+                placeholder="Ask a question about crops, fertilizers, weather, or farming..." 
+                autocomplete="off"
+                class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition"
+            />
+            <button 
+                type="submit" 
+                id="send-btn"
+                class="bg-emerald-600 hover:bg-emerald-500 text-white font-medium px-5 py-3 rounded-xl transition flex items-center gap-1.5 shadow-lg shadow-emerald-600/30 flex-shrink-0"
+            >
+                <span>Send</span>
+                <i data-lucide="send" class="w-4 h-4"></i>
+            </button>
+        </form>
+    </footer>
+
+    <script>
+        lucide.createIcons();
+
+        // Unique session ID for conversation memory
+        let sessionId = localStorage.getItem('agrisathi_chat_session');
+        if (!sessionId) {
+            sessionId = 'web_' + Math.random().toString(36).substring(2, 10);
+            localStorage.setItem('agrisathi_chat_session', sessionId);
+        }
+
+        const chatBox = document.getElementById('chat-box');
+        const userInput = document.getElementById('user-input');
+        const typingIndicator = document.getElementById('typing-indicator');
+
+        function scrollToBottom() {
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function appendMessage(role, text) {
+            const isUser = role === 'user';
+            const msgDiv = document.createElement('div');
+            msgDiv.className = isUser ? 'flex justify-end' : 'flex items-start gap-3';
+
+            // Format markdown basics (*bold*, linebreaks)
+            const formattedText = text
+                .replace(/\*(.*?)\*/g, '<strong>$1</strong>')
+                .replace(/\n/g, '<br/>');
+
+            if (isUser) {
+                msgDiv.innerHTML = `
+                    <div class="chat-bubble-user p-3.5 rounded-2xl max-w-[85%] text-white text-sm shadow-md">
+                        ${formattedText}
+                    </div>
+                `;
+            } else {
+                msgDiv.innerHTML = `
+                    <div class="w-9 h-9 rounded-full bg-emerald-600/30 border border-emerald-500/40 flex items-center justify-center text-lg flex-shrink-0">
+                        🌾
+                    </div>
+                    <div class="chat-bubble-bot p-4 rounded-2xl max-w-[85%] text-slate-100 shadow-md border border-slate-800 text-sm leading-relaxed">
+                        ${formattedText}
+                    </div>
+                `;
+            }
+
+            chatBox.appendChild(msgDiv);
+            scrollToBottom();
+        }
+
+        async function handleSend(e) {
+            if (e) e.preventDefault();
+            const text = userInput.value.trim();
+            if (!text) return;
+
+            appendMessage('user', text);
+            userInput.value = '';
+            typingIndicator.classList.remove('hidden');
+            scrollToBottom();
+
+            try {
+                const res = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: text, session_id: sessionId })
+                });
+                const data = await res.json();
+                typingIndicator.classList.add('hidden');
+                appendMessage('bot', data.reply || 'Sorry, I could not understand that. Could you please rephrase your question?');
+            } catch (err) {
+                typingIndicator.classList.add('hidden');
+                appendMessage('bot', 'Sorry, there was a network issue. Please try again.');
+            }
+        }
+
+        function sendQuickPrompt(promptText) {
+            userInput.value = promptText;
+            handleSend();
+        }
+    </script>
+</body>
+</html>
