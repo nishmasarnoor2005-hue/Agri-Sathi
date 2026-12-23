@@ -96,7 +96,7 @@ This project was built as a learning exercise with an emphasis on clear,
 modular code. The current memory store is a local SQLite file, which is
 appropriate for a single worker. If the worker is scaled horizontally, the
 SQLite file would be replaced with a shared database.
-
+.
 ## License
 
 MIT
