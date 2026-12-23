@@ -7,6 +7,8 @@ services:
     envVars:
       - key: PORT
         value: "7860"
+      - key: DATABASE_URL
+        sync: false
       - key: LIVEKIT_URL
         sync: false
       - key: LIVEKIT_API_KEY

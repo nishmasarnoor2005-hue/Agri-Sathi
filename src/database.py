@@ -3,69 +3,200 @@ import logging
 import os
 import re
 from datetime import datetime
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Any
 from src.utils.phone import normalize_phone_number, JUNK_NAME_TERMS
 
 logger = logging.getLogger("agrisathi.db")
 
+try:
+    import psycopg2
+    import psycopg2.extras
+    import psycopg2.pool
+    HAS_PSYCOPG2 = True
+except ImportError:
+    HAS_PSYCOPG2 = False
+
+
+_SERIAL_TABLES = (
+    "conversations",
+    "farmer_crops",
+    "advisory_records",
+    "conversation_followups",
+    "reminders",
+    "reminder_call_logs",
+)
+
+
+class _PgCursorWrapper:
+    """Wraps a psycopg2 RealDictCursor to accept SQLite-style '?' placeholders and lastrowid."""
+
+    def __init__(self, cur):
+        self._cur = cur
+        self._lastrowid: Optional[int] = None
+
+    def execute(self, query: str, params: Any = None):
+        pg_query = query.replace("?", "%s")
+        self._lastrowid = None
+        stripped = pg_query.lstrip()
+        upper = stripped.upper()
+        returning_id = False
+        if upper.startswith("INSERT INTO ") and "RETURNING" not in upper:
+            for tbl in _SERIAL_TABLES:
+                if f"INSERT INTO {tbl}" in stripped.lower():
+                    pg_query = pg_query.rstrip().rstrip(";") + " RETURNING id"
+                    returning_id = True
+                    break
+
+        if params is not None:
+            self._cur.execute(pg_query, params)
+        else:
+            self._cur.execute(pg_query)
+
+        if returning_id:
+            row = self._cur.fetchone()
+            if row:
+                self._lastrowid = row["id"]
+        return self
+
+    def fetchone(self):
+        return self._cur.fetchone()
+
+    def fetchall(self):
+        return self._cur.fetchall()
+
+    def fetchmany(self, size=None):
+        return self._cur.fetchmany(size)
+
+    @property
+    def lastrowid(self) -> Optional[int]:
+        return self._lastrowid
+
+    @property
+    def rowcount(self) -> int:
+        return self._cur.rowcount
+
+    def __getattr__(self, item):
+        return getattr(self._cur, item)
+
+
+class _PgConnWrapper:
+    """Wraps a pooled psycopg2 connection to match sqlite3 context-manager semantics."""
+
+    def __init__(self, pool, conn):
+        self._pool = pool
+        self._conn = conn
+        self.row_factory = None
+
+    def cursor(self) -> _PgCursorWrapper:
+        return _PgCursorWrapper(self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor))
+
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
+    def close(self):
+        if self._conn is not None:
+            self._pool.putconn(self._conn)
+            self._conn = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        try:
+            if exc_type is not None:
+                self._conn.rollback()
+            else:
+                self._conn.commit()
+        finally:
+            self.close()
+
+
 class FarmerDB:
     """
     The 'Memory Bank' of AgriSathi.
-    Handles persistent storage of farmer profiles and conversation history.
+    Handles persistent storage of farmer profiles, conversation history, and reminders
+    using Neon PostgreSQL when DATABASE_URL is set, or SQLite locally.
     """
-    
+
     def __init__(self, db_path: str = "data/agrisathi.db"):
-        db_dir = os.path.dirname(db_path)
-        if db_dir:
-            os.makedirs(db_dir, exist_ok=True)
+        self.database_url = os.getenv("DATABASE_URL", "").strip()
+        self.is_postgres = bool(
+            self.database_url.startswith("postgresql://")
+            or self.database_url.startswith("postgres://")
+        )
         self.db_path = db_path
+        self._pool = None
+
+        if self.is_postgres:
+            if not HAS_PSYCOPG2:
+                raise RuntimeError("DATABASE_URL is set to PostgreSQL, but psycopg2-binary is not installed.")
+            self._pool = psycopg2.pool.ThreadedConnectionPool(
+                minconn=1,
+                maxconn=10,
+                dsn=self.database_url,
+            )
+            logger.info("Connected to Neon PostgreSQL database pool.")
+        else:
+            db_dir = os.path.dirname(db_path)
+            if db_dir:
+                os.makedirs(db_dir, exist_ok=True)
+
         self._init_db()
 
     def _get_connection(self):
+        if self.is_postgres:
+            return _PgConnWrapper(self._pool, self._pool.getconn())
         return sqlite3.connect(self.db_path)
 
     def _init_db(self):
         """Initializes the database schema"""
+        id_col = "SERIAL PRIMARY KEY" if self.is_postgres else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        float_col = "DOUBLE PRECISION" if self.is_postgres else "REAL"
+
         with self._get_connection() as conn:
             cursor = conn.cursor()
-            
+
             # Table 1: Farmer Profiles
-            cursor.execute('''
+            cursor.execute(f'''
                 CREATE TABLE IF NOT EXISTS farmers (
                     phone TEXT PRIMARY KEY,
                     name TEXT,
                     place TEXT,
                     state TEXT,
                     crops TEXT,
-                    latitude REAL,
-                    longitude REAL,
+                    latitude {float_col},
+                    longitude {float_col},
                     preferred_language TEXT DEFAULT 'hindi',
-                    acreage REAL,
+                    acreage {float_col},
                     soil_type TEXT,
                     irrigation_type TEXT,
                     farming_experience TEXT,
                     registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
-            
-            # Migration check: Ensure newly added columns exist in older database files
-            cursor.execute("PRAGMA table_info(farmers)")
-            cols = [row[1] for row in cursor.fetchall()]
-            for col_name, col_type in [
-                ("latitude", "REAL"),
-                ("longitude", "REAL"),
-                ("acreage", "REAL"),
-                ("soil_type", "TEXT"),
-                ("irrigation_type", "TEXT"),
-                ("farming_experience", "TEXT")
-            ]:
-                if col_name not in cols:
-                    cursor.execute(f"ALTER TABLE farmers ADD COLUMN {col_name} {col_type}")
-            
+
+            # Migration check for older local SQLite files
+            if not self.is_postgres:
+                cursor.execute("PRAGMA table_info(farmers)")
+                cols = [row[1] for row in cursor.fetchall()]
+                for col_name, col_type in [
+                    ("latitude", "REAL"),
+                    ("longitude", "REAL"),
+                    ("acreage", "REAL"),
+                    ("soil_type", "TEXT"),
+                    ("irrigation_type", "TEXT"),
+                    ("farming_experience", "TEXT"),
+                ]:
+                    if col_name not in cols:
+                        cursor.execute(f"ALTER TABLE farmers ADD COLUMN {col_name} {col_type}")
+
             # Table 2: Conversations
-            cursor.execute('''
+            cursor.execute(f'''
                 CREATE TABLE IF NOT EXISTS conversations (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id {id_col},
                     phone TEXT,
                     summary TEXT,
                     timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -74,12 +205,12 @@ class FarmerDB:
             ''')
 
             # Table 3: Active & Historical Crops (Crop Timeline)
-            cursor.execute('''
+            cursor.execute(f'''
                 CREATE TABLE IF NOT EXISTS farmer_crops (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id {id_col},
                     phone TEXT,
                     crop_name TEXT,
-                    acreage REAL,
+                    acreage {float_col},
                     sowing_date TEXT,
                     current_stage TEXT DEFAULT 'vegetative',
                     status TEXT DEFAULT 'active',
@@ -89,9 +220,9 @@ class FarmerDB:
             ''')
 
             # Table 4: Advisory Records (Previous Advice & Treatments)
-            cursor.execute('''
+            cursor.execute(f'''
                 CREATE TABLE IF NOT EXISTS advisory_records (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id {id_col},
                     phone TEXT,
                     crop TEXT,
                     topic TEXT,
@@ -103,9 +234,9 @@ class FarmerDB:
             ''')
 
             # Table 5: Conversation Follow-ups (Pending & Resolved commitments)
-            cursor.execute('''
+            cursor.execute(f'''
                 CREATE TABLE IF NOT EXISTS conversation_followups (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id {id_col},
                     phone TEXT,
                     question_or_topic TEXT,
                     promised_action TEXT,
@@ -117,9 +248,9 @@ class FarmerDB:
             ''')
 
             # Table 6: Smart Reminders (Scheduled & Recurring automated call reminders)
-            cursor.execute('''
+            cursor.execute(f'''
                 CREATE TABLE IF NOT EXISTS reminders (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id {id_col},
                     farmer_id TEXT NOT NULL,
                     phone_number TEXT NOT NULL,
                     task_description TEXT NOT NULL,
@@ -139,14 +270,14 @@ class FarmerDB:
             ''')
 
             # Table 7: Reminder Call Logs (Outbound attempts, Edesy IDs & durations)
-            cursor.execute('''
+            cursor.execute(f'''
                 CREATE TABLE IF NOT EXISTS reminder_call_logs (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id {id_col},
                     reminder_id INTEGER NOT NULL,
                     attempt_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     edesy_call_id TEXT,
                     call_status TEXT DEFAULT 'initiated',
-                    duration REAL DEFAULT 0.0,
+                    duration {float_col} DEFAULT 0.0,
                     failure_reason TEXT,
                     retry_count INTEGER DEFAULT 0,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -354,8 +485,14 @@ class FarmerDB:
         with self._get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute('''
-                INSERT OR REPLACE INTO farmers (phone, name, place, state, crops, preferred_language)
+                INSERT INTO farmers (phone, name, place, state, crops, preferred_language)
                 VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (phone) DO UPDATE SET
+                    name = EXCLUDED.name,
+                    place = EXCLUDED.place,
+                    state = EXCLUDED.state,
+                    crops = EXCLUDED.crops,
+                    preferred_language = EXCLUDED.preferred_language
             ''', (phone, name, place, state, crops, language))
             conn.commit()
             logger.info(f"Farmer {name} ({phone}) registered/updated in {place}, {state}")
@@ -457,6 +594,13 @@ class FarmerDB:
         """
         with self._get_connection() as conn:
             cursor = conn.cursor()
+            # Ensure farmer row exists for strict PostgreSQL foreign key constraint
+            cursor.execute('''
+                INSERT INTO farmers (phone, name, place, state, crops, preferred_language)
+                VALUES (?, '', '', '', '', 'hindi')
+                ON CONFLICT (phone) DO NOTHING
+            ''', (phone,))
+
             # 1. Insert the new summary first
             cursor.execute('''
                 INSERT INTO conversations (phone, summary)
@@ -504,21 +648,22 @@ class FarmerDB:
     def get_stats(self) -> Dict:
         """Returns statistics for dashboard metrics"""
         with self._get_connection() as conn:
+            conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
-            cursor.execute("SELECT COUNT(*) FROM farmers")
-            total_farmers = cursor.fetchone()[0]
+            cursor.execute("SELECT COUNT(*) AS cnt FROM farmers")
+            total_farmers = cursor.fetchone()["cnt"]
 
-            cursor.execute("SELECT COUNT(*) FROM conversations")
-            total_conversations = cursor.fetchone()[0]
+            cursor.execute("SELECT COUNT(*) AS cnt FROM conversations")
+            total_conversations = cursor.fetchone()["cnt"]
 
             cursor.execute("""
-                SELECT preferred_language, COUNT(*) as cnt
+                SELECT preferred_language, COUNT(*) AS cnt
                 FROM farmers
                 WHERE preferred_language IS NOT NULL AND preferred_language != ''
                 GROUP BY preferred_language
                 ORDER BY cnt DESC
             """)
-            languages = {row[0]: row[1] for row in cursor.fetchall()}
+            languages = {row["preferred_language"]: row["cnt"] for row in cursor.fetchall()}
 
             return {
                 "total_farmers": total_farmers,
