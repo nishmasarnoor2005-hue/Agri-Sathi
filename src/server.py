@@ -132,6 +132,11 @@ async def _delete_room(room_name: str):
         except Exception:
             pass
 
+@app.route("/healthz", methods=["GET"])
+def healthz():
+    """Lightweight health check for Render & external keep-alive monitors."""
+    return jsonify({"status": "ok", "service": "agrisathi"}), 200
+
 @app.route("/")
 def index():
     return render_template("index.html", livekit_url=Config.LIVEKIT_URL)
