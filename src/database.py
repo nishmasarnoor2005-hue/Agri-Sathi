@@ -35,7 +35,7 @@ class _PgCursorWrapper:
         self._lastrowid: Optional[int] = None
 
     def execute(self, query: str, params: Any = None):
-        pg_query = query.replace("?", "%s")
+        pg_query = query.replace("%", "%%").replace("?", "%s")
         self._lastrowid = None
         stripped = pg_query.lstrip()
         upper = stripped.upper()
@@ -315,7 +315,7 @@ class FarmerDB:
 
             # 3. Fallback to last 10 digits match (resolves 0XXXXXXXXXX vs +91XXXXXXXXXX)
             if not farmer and last10:
-                cursor.execute("SELECT * FROM farmers WHERE phone LIKE '%' || ?", (last10,))
+                cursor.execute("SELECT * FROM farmers WHERE phone LIKE ?", (f"%{last10}",))
                 farmer = cursor.fetchone()
                 if farmer and farmer["phone"] != norm_phone:
                     # Migrate old key to canonical normalized format
