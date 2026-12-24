@@ -162,7 +162,7 @@ class ResilientLLMStream(llm.LLMStream):
                 kwargs = {
                     "chat_ctx": self._chat_ctx,
                     "tools": self._tools,
-                    "conn_options": APIConnectOptions(max_retry=1, timeout=conn_timeout),
+                    "conn_options": APIConnectOptions(max_retry=0, timeout=conn_timeout),
                 }
                 if self._tool_choice is not NOT_GIVEN:
                     kwargs["tool_choice"] = self._tool_choice
@@ -382,7 +382,7 @@ def build_resilient_llm() -> ResilientAutoSwitchLLM:
                 model="gpt-4o-mini",
                 client_factory=lambda ok=openai_key: lk_openai.LLM(model="gpt-4o-mini", api_key=ok),
                 api_key_masked=f"...{openai_key[-6:]}",
-                priority=8,
+                priority=999,
             )
         )
 

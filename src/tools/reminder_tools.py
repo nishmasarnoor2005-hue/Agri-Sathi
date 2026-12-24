@@ -113,16 +113,19 @@ async def schedule_farmer_reminder(
 
 
 @function_tool()
-async def list_farmer_reminders(context: RunContext) -> str:
+async def list_farmer_reminders(context: RunContext, active_only: bool = True) -> str:
     """
-    Lists all active scheduled reminders for the caller.
+    Lists scheduled reminders for the caller.
     Use when the farmer asks 'What reminders do I have?', 'Show my reminders', or 'Mere kaunse reminder hain?'.
+
+    Args:
+        active_only: Whether to return only active/pending reminders (default True).
     """
     current_phone = context.session.userdata.get("phone", "")
     language = context.session.userdata.get("language", "hindi")
     logger.info(f"[Tool: list_farmer_reminders] Phone: {current_phone}")
 
-    reminders = reminder_service.list_reminders(phone=current_phone, active_only=True)
+    reminders = reminder_service.list_reminders(phone=current_phone, active_only=active_only)
     if not reminders:
         return "आपके पास अभी कोई एक्टिव रिमाइंडर नहीं है।" if language == "hindi" else "You do not have any active reminders right now."
 
