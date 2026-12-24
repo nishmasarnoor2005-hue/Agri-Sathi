@@ -110,8 +110,10 @@ async def entrypoint(ctx: JobContext):
         tts=tts_engine,
         vad=vad_instance,
         allow_interruptions=True,
-        min_endpointing_delay=0.70,
-        max_endpointing_delay=1.60,
+        min_interruption_duration=0.15,
+        min_endpointing_delay=0.25,
+        max_endpointing_delay=0.80,
+        preemptive_generation=True,
     )
 
     # Temporary default userdata while participant connects

@@ -599,8 +599,10 @@ def start_livekit_worker_supervisor():
                     worker_proc = subprocess.Popen(
                         cmd,
                         env=env,
+                        stdin=subprocess.DEVNULL,
                         stdout=log_f,
                         stderr=subprocess.STDOUT,
+                        close_fds=True,
                     )
                     logger.info(f"[Worker Supervisor] Spawned LiveKit Agent Worker (PID: {worker_proc.pid}, logging to {worker_log_path})")
 
